@@ -23,7 +23,7 @@
 
 import { isAbsolute, relative, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { spawnRipgrep } from '@deepseek-ai/dsh-util-ripgrep'
+import { resolveRgPath } from '@deepseek-ai/dsh-util-ripgrep'
 export { resolveRgPath } from '@deepseek-ai/dsh-util-ripgrep'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { ItemRetainer, TextRetainer } from '@deepseek-ai/dsh-output-retention'
@@ -247,7 +247,46 @@ export function interpretRipgrep(
 }
 
 /**
- * Run the packaged ripgrep binary with a plain argv vector and return its
+ * Resolve the ripgrep executable one search spawns.
+ *
+ * The packaged binary wins (see {@link resolveRgPath}), so its pinned version
+ * runs wherever the packaging covers the platform. A platform the packaging
+ * does not cover — no published `@vscode/ripgrep-<platform>-<arch>` package
+ * (Android, for example), or an install that omitted the optional dependency —
+ * falls back to the `rg` the subprocess seam resolves in the provider's
+ * execution world. A process that has neither fails the call with both
+ * attempts in the message.
+ *
+ * The fallback is not memoized: it re-resolves on every search so a host `rg`
+ * installed after startup is picked up, and `exec.signal` can still cancel the
+ * lookup.
+ *
+ * @param ctx - the plugin context; the fallback resolves through its `subprocess` service.
+ * @param exec - the tool-execution context; supplies the abort signal for the fallback lookup.
+ * @param toolName - `glob` or `grep`, used in error messages.
+ * @returns the absolute path of the executable to spawn.
+ */
+async function searchExecutable(ctx: Context, exec: ToolExecution, toolName: string): Promise<string> {
+  try {
+    return await resolveRgPath()
+  } catch (packaged: unknown) {
+    try {
+      return await ctx.subprocess.resolveExecutable('rg', undefined, exec.signal)
+    } catch (host: unknown) {
+      if (exec.signal.aborted) {
+        throw new SearchError(`${toolName} was aborted before completion (tool timeout or caller cancellation)`, 'SEARCH_ABORTED')
+      }
+      throw new SearchError(
+        `${toolName} could not start its search command: no packaged ripgrep binary (${packaged}) and no host rg (${host})`,
+        'SEARCH_FAILED',
+        { cause: packaged },
+      )
+    }
+  }
+}
+
+/**
+ * Run the resolved ripgrep binary with a plain argv vector and return its
  * complete raw stdout. The working directory is the calling agent's session
  * current directory when available, else
  * `process.cwd()`. `exec.signal` is forwarded so the cooperative tool timeout
@@ -297,10 +336,11 @@ export async function runRipgrep(
   const workdir = exec.agent === undefined
     ? process.cwd()
     : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+  const executable = await searchExecutable(ctx, exec, toolName)
   let handle: SubprocessHandle
   try {
-    handle = await spawnRipgrep(ctx.subprocess, {
-      argv,
+    handle = ctx.subprocess.spawn({
+      argv: [executable, '--no-config', ...argv],
       cwd: workdir,
       stdio: {
         stdin: 'ignore',
