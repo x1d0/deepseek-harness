@@ -4,6 +4,8 @@ from .errors import SdkProtocolError
 from .models import (
     ApprovalRequestParams, ApprovalRequestResult, IncomingRequest, InitializeResponse,
     JsonObject, Notification, ResumeSessionOptions, ServerInfo, UserQuestionAnswer, UserQuestionAnswerItem, UserQuestionRequest,
+    SessionDescriptor, SessionAbortResult, SessionArchiveResult, SessionHistoryResult,
+    SessionListEntry, SessionListResult, SessionRenameResult,
 )
 
 __all__ = [
@@ -26,4 +28,11 @@ __all__ = [
     "JsonObject",
     "Notification",
     "ServerInfo",
+    "SessionDescriptor",
+    "SessionAbortResult",
+    "SessionArchiveResult",
+    "SessionHistoryResult",
+    "SessionListEntry",
+    "SessionListResult",
+    "SessionRenameResult",
 ]
