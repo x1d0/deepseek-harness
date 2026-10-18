@@ -2,7 +2,7 @@
 
 import { execFile } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cliHelpConcurrency, collectCliHelp, main, parseCliHelp, prefetchHelp, topLevelHelpArgs } from './gen-cli-help.ts'
+import { cliHelpConcurrency, cliHelpNodeArgs, collectCliHelp, main, parseCliHelp, prefetchHelp, topLevelHelpArgs } from './gen-cli-help.ts'
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }))
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks() })
@@ -48,6 +48,17 @@ describe('CLI help child budget', () => {
 })
 
 describe('CLI help discovery', () => {
+  it('exposes Node internals only for the Android source launcher', () => {
+    expect(cliHelpNodeArgs(['acp'], 'android')).toEqual([
+      '--expose-internals', '--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'acp', '--help',
+    ])
+    for (const platform of ['linux', 'darwin', 'win32'] as const) {
+      expect(cliHelpNodeArgs(['--profile', 'sdk'], platform)).toEqual([
+        '--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'sdk', '--help',
+      ])
+    }
+  })
+
   it('reads command rows while retaining wrapped descriptions and examples', () => {
     const help = 'Usage: dsh\r\n\r\nCommands:\r\n  web [options]  Serve the browser\r\n                 with a wrapped description\r\n  plugin         Manage plugins\r\n\r\nExamples:\r\n  dsh web\r\n'
     const result = parseCliHelp(help)
