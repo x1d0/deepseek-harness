@@ -1590,6 +1590,10 @@ function stubContext(provided: Record<string, unknown> = {}): Context {
   const services: Record<string, unknown> = { ...provided }
   return {
     on: () => () => {},
+    inject: (_deps: string[], callback: (ctx: { effect: (fn: () => () => void) => void }) => { dispose(): Promise<void> } | undefined) => {
+      const result = callback({ effect: () => {} })
+      return { dispose: () => result?.dispose() ?? Promise.resolve() }
+    },
     provide: (key: string, value: unknown) => { services[key] = value },
     get: (key: string) => key === 'llm'
       ? { resolveCallConfig: () => Promise.resolve({}), listProviders: () => [{ id: 'deepseek-official' }] }
@@ -1691,7 +1695,7 @@ describe('session surface', () => {
       expect(await server.resume({ sessionId: 'seeded' })).toEqual({})
       await expect(server.resume({ sessionId: 'seeded' })).rejects.toThrow(/already open/)
       await expect(server.resume({ sessionId: 'elsewhere' })).resolves.toEqual({})
-      expect(ctx.agents.get(SessionId('elsewhere'))?.session.header.cwd).toBe(otherDir)
+      expect(ctx.agents.get(brandString<SessionId>('elsewhere'))?.session.header.cwd).toBe(otherDir)
       await expect(server.resume({ sessionId: 'unknown' })).rejects.toThrow()
       // Resuming makes the session live: a follow-up prompt continues the SAME session
       // (the seeded session's id is unchanged and its agent is the resumed one).
@@ -1722,7 +1726,7 @@ describe('session surface', () => {
       // The title is normalized and stored as a durable event, not a client alias.
       await expect(server.handleRequest('session/rename', { sessionId: 'main', title: '  新的   标题  ' }))
         .resolves.toEqual({ sessionId: 'main', title: '新的 标题' })
-      const session = ctx.sessions.get(SessionId('main'))
+      const session = ctx.sessions.get(brandString<SessionId>('main'))
       const event = session?.snapshotEvents().findLast(item => item.type === 'session/title')
       expect(event?.data).toMatchObject({ title: '新的 标题', source: { kind: 'user' } })
 
@@ -1778,7 +1782,7 @@ describe('session surface', () => {
       // Not live in this server: rename resumes the persisted log instead of refusing.
       await expect(server.renameSession({ sessionId: 'kept', title: '持久改名' }))
         .resolves.toEqual({ sessionId: 'kept', title: '持久改名' })
-      expect(ctx.sessions.get(SessionId('kept'))).toBeDefined()
+      expect(ctx.sessions.get(brandString<SessionId>('kept'))).toBeDefined()
       await server.shutdown()
     } finally {
       await ctx.fiber.dispose()
