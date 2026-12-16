@@ -55,7 +55,7 @@ function scriptedContext(resolveExecutable: (signal?: AbortSignal) => Promise<st
 }
 
 function toolExec(signal: AbortSignal): ToolExecution {
-  return { signal, name: 'grep', callId: ToolCallId('rg-fallback') } as unknown as ToolExecution
+  return { signal, name: 'grep', callId: brandString<ToolCallId>('rg-fallback') } as unknown as ToolExecution
 }
 
 describe('ripgrep executable resolution', () => {
@@ -81,7 +81,7 @@ describe('ripgrep executable resolution', () => {
     const run = await runRipgrep(ctx, toolExec(new AbortController().signal), 'grep', ['--json'], 1_000_000, 3_000, 64 * 1024)
 
     expect(spawns[0]?.argv?.[0]).toBe('/host/bin/rg')
-    expect(run.noMatches).toBe(true)
+    expect(run).toMatchObject({ stdout: '', exitCode: 1 })
   })
 
   it('fails the search with both attempts named when neither a packaged binary nor a host rg exists', async () => {

@@ -32,7 +32,7 @@ import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
 
 const buildHost = brandString<ToolHostId>('build-host')
 const maxMessageBytes = 1024 * 1024
-const rg = await ToolFsSearch.resolveRgPath()
+const rg = await ToolFsSearch.resolveRgPath().catch(() => 'rg')
 
 type ExecHosts = Pick<ExecHostRegistry, 'define' | 'handle' | 'limits'>
 

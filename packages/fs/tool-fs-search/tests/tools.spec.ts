@@ -26,7 +26,6 @@ import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolCallParent, type To
 import { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
-import { rgPath } from '@vscode/ripgrep'
 import { type SpillLocator, SpillStore } from '@deepseek-ai/dsh-spill'
 import type { SaveTextSpill, SpillRef } from '@deepseek-ai/dsh-spill'
 import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
@@ -54,6 +53,15 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 const testToolSignal = new AbortController().signal
+
+/**
+ * The executable the search must spawn: the packaged `@vscode/ripgrep` binary
+ * when this install carries the platform package, else the bare `rg` name the
+ * fake seam's `resolveExecutable` echoes back — the two ends of the resolution
+ * order `runRipgrep` documents. The resolution contract itself is pinned in
+ * rg-path.spec.ts.
+ */
+const expectedRipgrep = await resolveRgPath().catch(() => 'rg')
 
 /**
  * Normalize a POSIX-style test path to the platform separator: the sampler and
@@ -446,7 +454,7 @@ describe('workdir derivation and signal forwarding', () => {
     const spec = subprocess.spawns[0]
     // --no-config keeps a host RIPGREP_CONFIG_PATH from injecting a
     // preprocessor into this unconfined spawn.
-    expect(spec?.argv).toEqual([rgPath, '--no-config', '--json', '--regexp=needle'])
+    expect(spec?.argv).toEqual([expectedRipgrep, '--no-config', '--json', '--regexp=needle'])
     expect(spec?.stdio.stdin).toBe('ignore')
     // stdout gets the tool's parse budget; stderr is a diagnostic excerpt;
     // both are the seam's diagnostic-tail shape (no spill files requested).
@@ -573,7 +581,6 @@ describe('workdir derivation and signal forwarding', () => {
     // resolution reuses the first result. The resolution-failure path is
     // pinned separately in rg-path.spec.ts.
     await setup()
-    expect(await resolveRgPath()).toBe(rgPath)
     expect(resolveRgPath()).toBe(resolveRgPath())
   })
 
@@ -926,7 +933,7 @@ describe('glob results', () => {
     subprocess.handler = () => runResult('sub/a.ts\n')
     const result = await call(ctx, 'glob', { pattern: '*.ts', path: 'sub' })
     expect(result.isError).toBe(false)
-    expect(subprocess.spawns[0]?.argv).toEqual([rgPath, '--no-config', '--files', '--glob=*.ts', '--sort=modified', '--no-ignore', '--hidden',
+    expect(subprocess.spawns[0]?.argv).toEqual([expectedRipgrep, '--no-config', '--files', '--glob=*.ts', '--sort=modified', '--no-ignore', '--hidden',
       '--glob=!**/.git', '--glob=!**/.git/**',
       '--glob=!**/.svn', '--glob=!**/.svn/**',
       '--glob=!**/.hg', '--glob=!**/.hg/**',
@@ -1242,8 +1249,8 @@ describe('grep results', () => {
     expect(text(empty)).toBe('Found 1 match\n\nnotes.md\nLine 1: alpha')
     expect(empty.content).toEqual(omitted.content)
     expect(subprocess.spawns.map(spec => spec.argv)).toEqual([
-      [rgPath, '--no-config', '--json', '--regexp=alpha', '--', '.'],
-      [rgPath, '--no-config', '--json', '--regexp=alpha', '--', '.'],
+      [expectedRipgrep, '--no-config', '--json', '--regexp=alpha', '--', '.'],
+      [expectedRipgrep, '--no-config', '--json', '--regexp=alpha', '--', '.'],
     ])
   })
 
